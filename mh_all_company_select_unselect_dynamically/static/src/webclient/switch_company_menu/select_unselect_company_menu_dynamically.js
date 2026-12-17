@@ -1,7 +1,8 @@
 /** @odoo-module **/
 
 import { SwitchCompanyMenu, SwitchCompanyItem } from "@web/webclient/switch_company_menu/switch_company_menu";
-import { useService } from "@web/core/utils/hooks";
+import { session } from "@web/session";
+import { onMounted } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { patch } from "@web/core/utils/patch";
 
@@ -9,36 +10,33 @@ import { patch } from "@web/core/utils/patch";
 patch(SwitchCompanyMenu.prototype, {
     setup() {
         super.setup();
-        this.orm = useService("orm");
-        this.applyDefaultCompanySelection();
+        onMounted(() => this.applyDefaultCompanySelection());
     },
 
-    async applyDefaultCompanySelection() {
-        const param = await this.orm.call("ir.config_parameter", "get_param", [
-                "mh_all_company_select_unselect_dynamically.is_allowed_companies",
-            ]);
+    applyDefaultCompanySelection() {
+        if (!session.apply_company_default) {
+            return;
+        }
+        const selector = this.companySelector;
+        const companyIds = Object.keys(this.companyService.allowedCompanies).map((id) => parseInt(id));
+        const defaultCompanyId = session.user_companies.current_company;
+        const toggle = (id) => selector.switchCompany("toggle", id);
 
-        const isAllowedCompanies = param === "True"; // Convert string to boolean
-        const companyIds = Object.keys(this.companyService.allowedCompanies).map(id => parseInt(id));
-        const defaultCompanyId = this.companyService.currentCompanyId;
-        const allSelected = companyIds.every(companyId => this.companySelector.isCompanySelected(parseInt(companyId)));
-
-        if (isAllowedCompanies) {
-            // Select all companies by default
-            companyIds.forEach(companyId => {
-                if (!this.companySelector.isCompanySelected(companyId)) {
-                    this.companySelector.switchCompany("toggle", companyId);
+        if (session.is_allowed_companies) {
+            companyIds.forEach((id) => {
+                if (!selector.isCompanySelected(id)) {
+                    toggle(id);
                 }
             });
-        }
-        else{
-            if (allSelected) {
-                // Deselect all companies
-                companyIds.forEach(companyId => {
-                    this.companySelector.switchCompany("toggle", parseInt(companyId));
-                });
+        } else {
+            companyIds.forEach((id) => {
+                if (id !== defaultCompanyId && selector.isCompanySelected(id)) {
+                    toggle(id);
+                }
+            });
+            if (!selector.isCompanySelected(defaultCompanyId)) {
+                toggle(defaultCompanyId);
             }
         }
-    }
+    },
 });
-
